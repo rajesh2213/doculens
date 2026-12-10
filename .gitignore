@@ -53,7 +53,8 @@ apps/api/prisma/*.db-journal
 tmp/
 temp/
 
-docs/
+# Ignore large assignment PDFs; keep markdown architecture docs tracked
+docs/**/*.pdf
 .cursor/
 .agents/
 .impeccable/

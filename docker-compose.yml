@@ -11,7 +11,8 @@ services:
       POSTGRES_DB: ${POSTGRES_DB:-doculens}
     volumes:
       - doculens_postgres_data:/var/lib/postgresql/data
-      - ./infrastructure/docker/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+      - ./infrastructure/docker/init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+      - ./infrastructure/docker/init-test-db.sh:/docker-entrypoint-initdb.d/02-init-test-db.sh:ro
     healthcheck:
       test: ['CMD-SHELL', 'pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB']
       interval: 5s

@@ -14,10 +14,23 @@ export function createApp() {
 
   app.disable('x-powered-by');
 
+  // Deliberate proxy trust for IP-based rate limiting. Default false locally;
+  // set TRUST_PROXY=1 (or hop count) only when behind a known reverse proxy.
+  app.set('trust proxy', env.TRUST_PROXY);
+
   app.use(helmet());
   app.use(
     cors({
-      origin: env.WEB_URL,
+      origin(origin, callback) {
+        // Exact origin matching for credentialed browser calls.
+        // CORS may allow no-Origin (non-browser) tools; mutating API routes still
+        // enforce requireOriginForMutations separately (CSRF defense).
+        if (!origin || origin === env.WEB_URL) {
+          callback(null, true);
+          return;
+        }
+        callback(null, false);
+      },
       credentials: true,
     }),
   );
@@ -31,6 +44,15 @@ export function createApp() {
       customProps: (req) => ({
         requestId: 'requestId' in req ? req.requestId : undefined,
       }),
+      redact: {
+        paths: [
+          'req.headers.cookie',
+          'req.headers.authorization',
+          'res.headers["set-cookie"]',
+          'body.password',
+        ],
+        remove: true,
+      },
     }),
   );
 

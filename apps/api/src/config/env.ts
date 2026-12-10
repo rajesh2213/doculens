@@ -2,9 +2,30 @@ import { config as loadDotenv } from 'dotenv';
 import { resolve } from 'node:path';
 import { z } from 'zod';
 
-// Load monorepo root .env, then local overrides (local wins for overlapping keys).
-loadDotenv({ path: resolve(process.cwd(), '../../.env') });
-loadDotenv({ path: resolve(process.cwd(), '.env'), override: true });
+function loadEnvFiles(): void {
+  // Capture process-level overrides (e.g. Vitest cross-env) before dotenv runs.
+  const processOverrides: Record<string, string | undefined> = {
+    NODE_ENV: process.env.NODE_ENV,
+    DATABASE_URL: process.env.DATABASE_URL,
+    PORT: process.env.PORT,
+    WEB_URL: process.env.WEB_URL,
+    TRUST_PROXY: process.env.TRUST_PROXY,
+    REDIS_URL: process.env.REDIS_URL,
+  };
+
+  // Root then local: local wins for overlapping keys from files.
+  loadDotenv({ path: resolve(process.cwd(), '../../.env') });
+  loadDotenv({ path: resolve(process.cwd(), '.env'), override: true });
+
+  // Process env injected by the shell/test runner always wins over files.
+  for (const [key, value] of Object.entries(processOverrides)) {
+    if (value !== undefined) {
+      process.env[key] = value;
+    }
+  }
+}
+
+loadEnvFiles();
 
 const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
@@ -16,6 +37,23 @@ const envSchema = z.object({
     .min(1)
     .default('postgresql://doculens:doculens@localhost:5432/doculens?schema=public'),
   REDIS_URL: z.string().min(1).default('redis://localhost:6379'),
+
+  /**
+   * Express trust proxy setting for accurate client IPs behind reverse proxies.
+   * - `false` (default locally): use the direct socket address
+   * - `1` / `true` / hop count: trust that many proxies (set deliberately in production)
+   */
+  TRUST_PROXY: z
+    .union([z.literal('true'), z.literal('false'), z.coerce.number().int().nonnegative()])
+    .default('false')
+    .transform((value) => {
+      if (value === 'true') return true;
+      if (value === 'false') return false;
+      return value;
+    }),
+
+  SESSION_COOKIE_NAME: z.string().min(1).default('doculens_session'),
+  SESSION_TTL_DAYS: z.coerce.number().int().positive().default(7),
 
   OPENAI_API_KEY: z.string().optional().default(''),
   OPENAI_CHAT_MODEL: z.string().default('gpt-4o-mini'),
@@ -44,3 +82,5 @@ function parseEnv(): Env {
 }
 
 export const env = parseEnv();
+
+export const SESSION_TTL_MS = env.SESSION_TTL_DAYS * 24 * 60 * 60 * 1000;

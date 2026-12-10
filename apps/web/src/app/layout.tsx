@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { Inter } from 'next/font/google';
 import { AppShell } from '@/components/app-shell';
+import { AuthGate } from '@/components/auth-gate';
 import { Providers } from '@/components/providers';
 import './globals.css';
 
@@ -24,7 +25,9 @@ export default function RootLayout({
     <html lang="en">
       <body className={`${body.variable} antialiased`}>
         <Providers>
-          <AppShell>{children}</AppShell>
+          <AuthGate>
+            <AppShell>{children}</AppShell>
+          </AuthGate>
         </Providers>
       </body>
     </html>

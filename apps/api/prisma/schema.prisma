@@ -1,5 +1,4 @@
-// DocuLens Prisma schema — foundation only.
-// Application models will be added in later milestones.
+// DocuLens Prisma schema — Phase 1 auth + document metadata.
 //
 // pgvector notes:
 // - Use a PostgreSQL image that includes the vector extension (e.g. pgvector/pgvector:pg16).
@@ -15,4 +14,74 @@ generator client {
 datasource db {
   provider = "postgresql"
   url      = env("DATABASE_URL")
+}
+
+enum DocumentStatus {
+  PENDING
+  PROCESSING
+  READY
+  FAILED
+  SUPERSEDED
+}
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  passwordHash String
+  name         String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  sessions  Session[]
+  documents Document[]
+}
+
+model Session {
+  id        String   @id @default(cuid())
+  userId    String
+  tokenHash String   @unique
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([expiresAt])
+  @@index([userId])
+}
+
+model Document {
+  id              String    @id @default(cuid())
+  userId          String
+  name            String
+  activeVersionId String?   @unique
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+  deletedAt       DateTime?
+
+  user          User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  activeVersion DocumentVersion? @relation("ActiveVersion", fields: [activeVersionId], references: [id], onDelete: SetNull)
+  versions      DocumentVersion[] @relation("DocumentVersions")
+
+  @@index([userId, deletedAt])
+}
+
+model DocumentVersion {
+  id               String         @id @default(cuid())
+  documentId       String
+  versionNumber    Int
+  originalFilename String
+  mimeType         String
+  fileSize         Int
+  storageKey       String?
+  checksum         String?
+  status           DocumentStatus @default(PENDING)
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
+
+  document       Document  @relation("DocumentVersions", fields: [documentId], references: [id], onDelete: Cascade)
+  activeForDocument Document? @relation("ActiveVersion")
+
+  @@unique([documentId, versionNumber])
+  @@index([documentId])
+  @@index([status])
 }
