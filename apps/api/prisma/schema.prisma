@@ -1,0 +1,18 @@
+// DocuLens Prisma schema — foundation only.
+// Application models will be added in later milestones.
+//
+// pgvector notes:
+// - Use a PostgreSQL image that includes the vector extension (e.g. pgvector/pgvector:pg16).
+// - Enable the extension via SQL (see infrastructure/docker/init.sql). Prisma does not
+//   create extensions automatically when you declare Unsupported("vector") columns later.
+// - Prisma 6 supports Unsupported("vector") for raw vector columns; application code
+//   typically uses raw SQL / $queryRaw for similarity search.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}

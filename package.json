@@ -1,0 +1,35 @@
+{
+  "name": "doculens",
+  "version": "0.0.1",
+  "private": true,
+  "description": "DocuLens — AI-powered document intelligence with RAG",
+  "packageManager": "pnpm@9.15.0",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "dev": "pnpm --filter @doculens/shared build && pnpm --parallel --filter @doculens/web --filter @doculens/api dev",
+    "build": "pnpm --filter @doculens/shared build && pnpm --filter @doculens/api build && pnpm --filter @doculens/web build",
+    "postinstall": "pnpm --filter @doculens/shared build",
+    "lint": "pnpm -r --if-present lint",
+    "typecheck": "pnpm -r --if-present typecheck",
+    "test": "pnpm -r --if-present test",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "db:generate": "pnpm --filter @doculens/api db:generate",
+    "db:push": "pnpm --filter @doculens/api db:push",
+    "db:studio": "pnpm --filter @doculens/api db:studio",
+    "docker:up": "docker compose up -d",
+    "docker:down": "docker compose down",
+    "docker:logs": "docker compose logs -f"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.17.0",
+    "@types/node": "^22.10.2",
+    "eslint": "^9.17.0",
+    "eslint-config-prettier": "^9.1.0",
+    "prettier": "^3.4.2",
+    "typescript": "^5.7.2",
+    "typescript-eslint": "^8.18.2"
+  }
+}
