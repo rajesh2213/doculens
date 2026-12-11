@@ -3,6 +3,7 @@ import { prisma } from '../lib/prisma.js';
 import { logger } from '../lib/logger.js';
 import * as documentRepository from '../repositories/document.repository.js';
 import { sanitizeFilename } from '../storage/pdf.js';
+import { enqueueDocumentIngestion } from '../queues/ingestion.queue.js';
 import {
   requireObjectStorage,
   type ObjectStorageClient,
@@ -10,6 +11,28 @@ import {
 import { streamMultipartPdfToStorage } from '../storage/stream-upload.js';
 import { AppError, isAppError } from '../utils/errors.js';
 import * as documentService from './document.service.js';
+
+async function enqueueIngestionBestEffort(params: {
+  documentId: string;
+  versionId: string;
+}): Promise<void> {
+  try {
+    await enqueueDocumentIngestion({
+      documentId: params.documentId,
+      versionId: params.versionId,
+    });
+  } catch (error) {
+    // Storage succeeded; do not roll back the PDF. Leave ingestion NOT_STARTED.
+    logger.warn(
+      {
+        documentId: params.documentId,
+        versionId: params.versionId,
+        code: isAppError(error) ? error.code : 'INGESTION_QUEUE_UNAVAILABLE',
+      },
+      'stored PDF but failed to enqueue ingestion',
+    );
+  }
+}
 
 type UploadPhase = 'pre_upload' | 'object_uploaded' | 'stored';
 
@@ -262,6 +285,11 @@ export async function uploadNewDocument(params: {
     });
     phase = 'stored';
 
+    await enqueueIngestionBestEffort({
+      documentId: started.document.id,
+      versionId: started.version.id,
+    });
+
     if (!params.name?.trim()) {
       const displayName = sanitizeFilename(uploaded.originalFilename).replace(/\.pdf$/i, '');
       await prisma.document.updateMany({
@@ -325,6 +353,11 @@ export async function uploadReplacementVersion(params: {
       originalFilename: uploaded.originalFilename,
     });
     phase = 'stored';
+
+    await enqueueIngestionBestEffort({
+      documentId: started.document.id,
+      versionId: started.version.id,
+    });
 
     if (completed.document.activeVersionId !== previousActiveVersionId) {
       throw new AppError('Upload unexpectedly changed the RAG-active version pointer.', {

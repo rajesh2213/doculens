@@ -10,6 +10,7 @@ documentRouter.use(requireAuth);
 documentRouter.get('/', documentController.listDocuments);
 documentRouter.post('/', uploadRateLimiter, documentController.uploadDocument);
 documentRouter.get('/:id/download', documentController.downloadDocument);
+documentRouter.get('/:id/ingestion', documentController.getIngestionStatus);
 documentRouter.get('/:id', documentController.getDocument);
 documentRouter.post(
   '/:id/versions',

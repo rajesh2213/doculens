@@ -58,6 +58,32 @@ const envSchema = z.object({
   OPENAI_API_KEY: z.string().optional().default(''),
   OPENAI_CHAT_MODEL: z.string().default('gpt-4o-mini'),
   OPENAI_EMBEDDING_MODEL: z.string().default('text-embedding-3-small'),
+  /**
+   * Must match the Prisma Unsupported("vector(N)") column and migration.
+   * Changing this requires a schema migration and full re-embedding.
+   */
+  OPENAI_EMBEDDING_DIMENSIONS: z.coerce.number().int().positive().default(1536),
+  /** Soft max texts per embeddings.create call. */
+  OPENAI_EMBEDDING_BATCH_SIZE: z.coerce.number().int().positive().max(128).default(64),
+
+  /** Character-based chunk target size (page-contained). */
+  INGESTION_CHUNK_SIZE_CHARS: z.coerce.number().int().positive().default(1200),
+  INGESTION_CHUNK_OVERLAP_CHARS: z.coerce.number().int().nonnegative().default(200),
+  /** Reclaim PROCESSING versions whose lease is older than this many ms. */
+  INGESTION_PROCESSING_LEASE_MS: z.coerce.number().int().positive().default(15 * 60 * 1000),
+  INGESTION_MAX_ATTEMPTS: z.coerce.number().int().positive().default(5),
+  /** How often the reconciler scans for versions needing an ingestion job. */
+  INGESTION_RECONCILE_INTERVAL_MS: z.coerce.number().int().positive().default(15_000),
+  /** Max versions claimed per reconciliation tick. */
+  INGESTION_RECONCILE_BATCH_SIZE: z.coerce.number().int().positive().max(100).default(20),
+  /**
+   * After a reconcile reservation, delay before the row is eligible again.
+   * Crash before enqueue re-exposes the version after this window (must not strand forever).
+   */
+  INGESTION_RECONCILE_CLAIM_MS: z.coerce.number().int().positive().default(60_000),
+  /** Cosine distance upper bound for retrieval (0 = identical). */
+  RETRIEVAL_MAX_DISTANCE: z.coerce.number().nonnegative().default(0.45),
+  RETRIEVAL_DEFAULT_LIMIT: z.coerce.number().int().positive().max(50).default(8),
 
   R2_ACCOUNT_ID: z.string().optional().default(''),
   R2_ACCESS_KEY_ID: z.string().optional().default(''),

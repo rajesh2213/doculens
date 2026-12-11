@@ -38,6 +38,9 @@ function createMockStorage(options?: {
     async uploadStream({ key }) {
       return { key };
     },
+    async getObjectBytes() {
+      return Buffer.from('%PDF-1.4 mock');
+    },
     async deleteObject(key) {
       if (options?.deleteImpl) {
         await options.deleteImpl(key);
@@ -59,7 +62,7 @@ describe('F1/F2 upload failure reliability', () => {
     await resetTestDatabase();
     setObjectStorageForTests(null);
     vi.restoreAllMocks();
-  });
+  }, 30_000);
 
   afterAll(async () => {
     setObjectStorageForTests(null);

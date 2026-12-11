@@ -9,7 +9,7 @@ import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { GetObjectCommand } from '@aws-sdk/client-s3';
 import type { Readable } from 'node:stream';
 import { env } from '../config/env.js';
-import { AppError } from '../utils/errors.js';
+import { AppError, isAppError } from '../utils/errors.js';
 
 export type ObjectStorageClient = {
   uploadStream(params: {
@@ -18,6 +18,8 @@ export type ObjectStorageClient = {
     contentType: string;
     contentLength?: number;
   }): Promise<{ key: string; etag?: string }>;
+  /** Server-side private object download for ingestion. Never logs body bytes. */
+  getObjectBytes(key: string): Promise<Buffer>;
   deleteObject(key: string): Promise<void>;
   headObject(key: string): Promise<{ contentLength?: number; etag?: string } | null>;
   getSignedDownloadUrl(params: {
@@ -119,6 +121,41 @@ export function createR2ObjectStorage(
         throw new AppError('Failed to upload object to storage.', {
           statusCode: 503,
           code: 'STORAGE_UPLOAD_FAILED',
+          cause: error,
+        });
+      }
+    },
+
+    async getObjectBytes(key: string) {
+      try {
+        const result = await client.send(
+          new GetObjectCommand({
+            Bucket: bucket,
+            Key: key,
+          }),
+        );
+        const body = result.Body;
+        if (!body) {
+          throw new AppError('Stored object body was empty.', {
+            statusCode: 404,
+            code: 'STORAGE_OBJECT_NOT_FOUND',
+          });
+        }
+        return Buffer.from(await body.transformToByteArray());
+      } catch (error) {
+        if (isAppError(error)) {
+          throw error;
+        }
+        if (isNotFoundError(error)) {
+          throw new AppError('Stored object was not found.', {
+            statusCode: 404,
+            code: 'STORAGE_OBJECT_NOT_FOUND',
+            cause: error,
+          });
+        }
+        throw new AppError('Failed to download object from storage.', {
+          statusCode: 503,
+          code: 'STORAGE_DOWNLOAD_FAILED',
           cause: error,
         });
       }

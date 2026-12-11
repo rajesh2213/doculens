@@ -21,6 +21,15 @@ export function useDocuments() {
   return useQuery<DocumentListResponse>({
     queryKey: documentsQueryKey,
     queryFn: ({ signal }) => fetchDocuments(signal),
+    refetchInterval: (query) => {
+      const docs = query.state.data?.documents ?? [];
+      const indexing = docs.some((doc) => {
+        const status =
+          doc.currentStoredVersion?.ingestionStatus ?? doc.activeVersion?.ingestionStatus;
+        return status === 'PROCESSING' || status === 'NOT_STARTED';
+      });
+      return indexing ? 3_000 : false;
+    },
   });
 }
 
@@ -29,6 +38,14 @@ export function useDocument(id: string) {
     queryKey: documentQueryKey(id),
     queryFn: ({ signal }) => fetchDocument(id, signal),
     enabled: Boolean(id),
+    refetchInterval: (query) => {
+      const versions = query.state.data?.document.versions ?? [];
+      const indexing = versions.some(
+        (version) =>
+          version.ingestionStatus === 'PROCESSING' || version.ingestionStatus === 'NOT_STARTED',
+      );
+      return indexing ? 2_500 : false;
+    },
   });
 }
 

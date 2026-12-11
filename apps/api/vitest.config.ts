@@ -13,5 +13,8 @@ export default defineConfig({
         singleFork: true,
       },
     },
+    // HNSW/pgvector truncate + integration flows can exceed Vitest defaults.
+    testTimeout: 20_000,
+    hookTimeout: 30_000,
   },
 });

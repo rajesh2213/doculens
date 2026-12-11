@@ -282,6 +282,10 @@ export async function markVersionStored(params: {
       storageStatus: 'STORED',
       ingestionStatus: 'NOT_STARTED',
       failureReason: null,
+      ingestionAttemptId: null,
+      ingestionStartedAt: null,
+      // Eligible for enqueue reconciliation immediately after storage success.
+      ingestionAvailableAt: new Date(),
       ...(params.originalFilename ? { originalFilename: params.originalFilename } : {}),
     },
   });
@@ -486,6 +490,9 @@ export async function softDeleteDocumentForUser(
         activeVersionId: null,
       },
     });
+
+    // Soft-deleted documents must not remain retrievable via chunks.
+    await tx.documentChunk.deleteMany({ where: { documentId } });
 
     const jobs = document.versions
       .filter((version) => typeof version.storageKey === 'string' && version.storageKey.length > 0)

@@ -6,6 +6,7 @@ import {
   documentListResponseSchema,
   documentVersionUploadResponseSchema,
   downloadUrlResponseSchema,
+  ingestionStatusResponseSchema,
   type ApiHealthResponse,
   type AuthUserResponse,
   type DocumentDeleteResponse,
@@ -13,6 +14,7 @@ import {
   type DocumentListResponse,
   type DocumentVersionUploadResponse,
   type DownloadUrlResponse,
+  type IngestionStatusResponse,
   type LoginRequest,
   type RegisterRequest,
   type UserDto,
@@ -268,6 +270,19 @@ export async function deleteDocument(documentId: string): Promise<DocumentDelete
   return apiFetch(`/api/documents/${documentId}`, {
     method: 'DELETE',
     parse: (data) => documentDeleteResponseSchema.parse(data),
+  });
+}
+
+export async function fetchIngestionStatus(params: {
+  documentId: string;
+  versionId?: string;
+  signal?: AbortSignal;
+}): Promise<IngestionStatusResponse> {
+  const query = params.versionId ? `?versionId=${encodeURIComponent(params.versionId)}` : '';
+  return apiFetch(`/api/documents/${params.documentId}/ingestion${query}`, {
+    method: 'GET',
+    signal: params.signal,
+    parse: (data) => ingestionStatusResponseSchema.parse(data),
   });
 }
 

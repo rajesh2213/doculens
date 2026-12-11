@@ -122,3 +122,26 @@ export async function deleteDocument(
     next(error);
   }
 }
+
+export async function getIngestionStatus(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
+  try {
+    const user = requireUser(req);
+    const documentId = String(req.params.id ?? '');
+    const versionId =
+      typeof req.query.versionId === 'string' ? req.query.versionId : undefined;
+
+    const { getIngestionStatusForUser } = await import('../services/ingestion-status.service.js');
+    const result = await getIngestionStatusForUser({
+      userId: user.id,
+      documentId,
+      versionId,
+    });
+    res.status(200).json(result);
+  } catch (error) {
+    next(error);
+  }
+}

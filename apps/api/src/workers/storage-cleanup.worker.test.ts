@@ -22,6 +22,9 @@ function createMockStorage(options?: {
     async uploadStream({ key }) {
       return { key };
     },
+    async getObjectBytes() {
+      return Buffer.from('%PDF-1.4 mock');
+    },
     async deleteObject(key) {
       if (options?.deleteImpl) {
         await options.deleteImpl(key);

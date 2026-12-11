@@ -51,6 +51,9 @@ function createMockStorage(overrides: Partial<ObjectStorageClient> = {}): Object
       uploaded.push({ key, chunks });
       return { key };
     },
+    async getObjectBytes() {
+      return Buffer.from('%PDF-1.4 mock');
+    },
     async deleteObject(key) {
       deleted.push(key);
     },

@@ -149,6 +149,18 @@ export const documentDeleteResponseSchema = z.object({
 });
 export type DocumentDeleteResponse = z.infer<typeof documentDeleteResponseSchema>;
 
+export const ingestionStatusResponseSchema = z.object({
+  documentId: z.string(),
+  versionId: z.string(),
+  versionNumber: z.number().int().positive(),
+  storageStatus: storageStatusSchema,
+  ingestionStatus: ingestionStatusSchema,
+  /** Safe public failure code; never raw stack traces or document text. */
+  failureReason: z.string().nullable(),
+  isActive: z.boolean(),
+});
+export type IngestionStatusResponse = z.infer<typeof ingestionStatusResponseSchema>;
+
 /** Normalize emails before persistence and lookup. */
 export function normalizeEmail(email: string): string {
   return email.trim().toLowerCase();

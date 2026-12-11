@@ -1,11 +1,12 @@
-// DocuLens Prisma schema — Phase 2 document lifecycle.
+// DocuLens Prisma schema — Phase 3 ingestion + pgvector chunks.
 //
 // pgvector notes:
 // - Use a PostgreSQL image that includes the vector extension (e.g. pgvector/pgvector:pg16).
 // - Enable the extension via SQL (see infrastructure/docker/init.sql). Prisma does not
-//   create extensions automatically when you declare Unsupported("vector") columns later.
-// - Prisma 6 supports Unsupported("vector") for raw vector columns; application code
-//   typically uses raw SQL / $queryRaw for similarity search.
+//   create extensions automatically when you declare Unsupported("vector") columns.
+// - Embedding inserts and similarity search use parameterized $executeRaw / $queryRaw.
+// - Vector dimension must match OPENAI_EMBEDDING_DIMENSIONS (default 1536 for
+//   text-embedding-3-small). Changing model/dimension requires a migration and re-embed.
 
 generator client {
   provider = "prisma-client-js"
@@ -56,6 +57,7 @@ model User {
 
   sessions  Session[]
   documents Document[]
+  chunks    DocumentChunk[]
 }
 
 model Session {
@@ -75,58 +77,92 @@ model Document {
   id              String    @id @default(cuid())
   userId          String
   name            String
-  /// RAG-active version only. Never set by Phase 2 storage success.
+  /// RAG-active version only. Set only after successful ingestion.
   activeVersionId String?   @unique
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
   deletedAt       DateTime?
 
-  user          User             @relation(fields: [userId], references: [id], onDelete: Cascade)
-  activeVersion DocumentVersion? @relation("ActiveVersion", fields: [activeVersionId], references: [id], onDelete: SetNull)
+  user          User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  activeVersion DocumentVersion?  @relation("ActiveVersion", fields: [activeVersionId], references: [id], onDelete: SetNull)
   versions      DocumentVersion[] @relation("DocumentVersions")
+  chunks        DocumentChunk[]
 
   @@index([userId, deletedAt])
 }
 
 model DocumentVersion {
-  id               String          @id @default(cuid())
-  documentId       String
-  versionNumber    Int
-  originalFilename String
-  mimeType         String
-  fileSize         Int
-  storageKey       String?
-  checksum         String?
-  storageStatus    StorageStatus   @default(PENDING)
-  ingestionStatus  IngestionStatus @default(NOT_STARTED)
-  failureReason    String?
-  createdAt        DateTime        @default(now())
-  updatedAt        DateTime        @updatedAt
+  id                String          @id @default(cuid())
+  documentId        String
+  versionNumber     Int
+  originalFilename  String
+  mimeType          String
+  fileSize          Int
+  storageKey        String?
+  checksum          String?
+  storageStatus     StorageStatus   @default(PENDING)
+  ingestionStatus   IngestionStatus @default(NOT_STARTED)
+  /// When PROCESSING began; used to reclaim stuck workers after a lease timeout.
+  ingestionStartedAt DateTime?
+  /// Fencing token for the current PROCESSING attempt; client-inaccessible.
+  ingestionAttemptId String?
+  /// When a STORED+NOT_STARTED version becomes eligible for enqueue reconciliation.
+  ingestionAvailableAt DateTime?    @default(now())
+  failureReason     String?
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
 
-  document          Document  @relation("DocumentVersions", fields: [documentId], references: [id], onDelete: Cascade)
-  activeForDocument Document? @relation("ActiveVersion")
+  document          Document        @relation("DocumentVersions", fields: [documentId], references: [id], onDelete: Cascade)
+  activeForDocument Document?       @relation("ActiveVersion")
+  chunks            DocumentChunk[]
 
   @@unique([documentId, versionNumber])
   @@index([documentId])
   @@index([storageStatus])
   @@index([ingestionStatus])
+  @@index([ingestionStatus, ingestionStartedAt])
+  @@index([ingestionStatus, ingestionAvailableAt])
+}
+
+/// Retrieved text segment + embedding for one document version.
+model DocumentChunk {
+  id         String                       @id @default(cuid())
+  userId     String
+  documentId String
+  versionId  String
+  chunkIndex Int
+  pageNumber Int
+  content    String
+  /// Approximate size metric (chars/4); not a tokenizer dependency.
+  tokenCount Int
+  /// Must match OPENAI_EMBEDDING_DIMENSIONS (default 1536).
+  embedding  Unsupported("vector(1536)")
+  createdAt  DateTime                     @default(now())
+
+  user     User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  document Document        @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  version  DocumentVersion @relation(fields: [versionId], references: [id], onDelete: Cascade)
+
+  @@unique([versionId, chunkIndex])
+  @@index([documentId, versionId])
+  @@index([userId, documentId])
 }
 
 /// Durable R2 cleanup outbox. No FK to Document/Version so keys survive cascades.
 model StorageCleanupJob {
-  id           String           @id @default(cuid())
-  storageKey   String
-  documentId   String?
-  versionId    String?
-  reason       CleanupReason
-  status       CleanupJobStatus @default(PENDING)
-  attempts     Int              @default(0)
-  availableAt  DateTime         @default(now())
-  lockedAt     DateTime?
+  id            String           @id @default(cuid())
+  storageKey    String
+  documentId    String?
+  versionId     String?
+  reason        CleanupReason
+  status        CleanupJobStatus @default(PENDING)
+  attempts      Int              @default(0)
+  availableAt   DateTime         @default(now())
+  lockedAt      DateTime?
   lockExpiresAt DateTime?
-  lastError    String?
-  createdAt    DateTime         @default(now())
-  updatedAt    DateTime         @updatedAt
+  lastError     String?
+  createdAt     DateTime         @default(now())
+  updatedAt     DateTime         @updatedAt
 
   @@index([status, availableAt])
   @@index([storageKey])

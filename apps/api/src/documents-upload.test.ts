@@ -38,6 +38,9 @@ function createMockStorage(): ObjectStorageClient & {
       });
       return { key };
     },
+    async getObjectBytes() {
+      return Buffer.from('%PDF-1.4 mock');
+    },
     async deleteObject() {
       return;
     },
