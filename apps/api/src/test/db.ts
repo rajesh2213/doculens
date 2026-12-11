@@ -48,6 +48,8 @@ export async function resetTestDatabase(): Promise<void> {
 
   await prisma.$executeRawUnsafe(`
     TRUNCATE TABLE
+      "Message",
+      "Conversation",
       "DocumentChunk",
       "StorageCleanupJob",
       "Session",

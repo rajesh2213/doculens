@@ -1,12 +1,13 @@
 'use client';
 
 import Link from 'next/link';
-import { useParams, useRouter } from 'next/navigation';
-import { useId, useRef, useState } from 'react';
+import { useParams, useRouter, useSearchParams } from 'next/navigation';
+import { Suspense, useEffect, useId, useRef, useState } from 'react';
 import {
   ArrowLeft,
   Download,
   LoaderCircle,
+  MessageSquarePlus,
   Replace,
   Trash2,
 } from 'lucide-react';
@@ -27,9 +28,12 @@ import {
 } from '@/hooks/use-documents';
 import { validatePdfFileClient } from '@/lib/api';
 
-export default function DocumentDetailPage() {
+function DocumentDetailInner() {
   const params = useParams<{ id: string }>();
+  const searchParams = useSearchParams();
   const documentId = params.id;
+  const citedPage = searchParams.get('page');
+  const citedVersionId = searchParams.get('versionId') ?? undefined;
   const router = useRouter();
   const inputId = useId();
   const inputRef = useRef<HTMLInputElement>(null);
@@ -42,10 +46,27 @@ export default function DocumentDetailPage() {
   const [progress, setProgress] = useState(0);
   const [actionError, setActionError] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [sourceOpened, setSourceOpened] = useState(false);
 
   const document = data?.document;
   const versions = document?.versions ?? [];
   const currentStored = document?.currentStoredVersion;
+
+  useEffect(() => {
+    if (!citedPage || sourceOpened || !document) return;
+    setSourceOpened(true);
+    download.mutate(
+      { documentId, versionId: citedVersionId },
+      {
+        onSuccess: (result) => {
+          const page = Number(citedPage);
+          const hash = Number.isFinite(page) && page > 0 ? `#page=${page}` : '';
+          window.open(`${result.url}${hash}`, '_blank', 'noopener,noreferrer');
+        },
+        onError: (err) => setActionError(getAuthErrorMessage(err)),
+      },
+    );
+  }, [citedPage, citedVersionId, document, documentId, download, sourceOpened]);
 
   async function handleReplace(file: File | undefined) {
     if (!file || replace.isPending) return;
@@ -124,6 +145,11 @@ export default function DocumentDetailPage() {
         </div>
 
         <div className="doc-actions">
+          <Link className="ghost-btn" href={`/?documentId=${documentId}`}>
+            <MessageSquarePlus aria-hidden />
+            Ask about this
+          </Link>
+
           <button
             type="button"
             className="ghost-btn"
@@ -131,7 +157,7 @@ export default function DocumentDetailPage() {
             onClick={() => {
               setActionError(null);
               download.mutate(
-                { documentId },
+                { documentId, versionId: citedVersionId },
                 {
                   onError: (err) => setActionError(getAuthErrorMessage(err)),
                 },
@@ -139,7 +165,9 @@ export default function DocumentDetailPage() {
             }}
           >
             <Download aria-hidden />
-            Download latest stored
+            {citedPage
+              ? `Open cited source (p.${citedPage})`
+              : 'Download latest stored'}
           </button>
 
           <label className="ghost-btn doc-file-btn" htmlFor={inputId} data-busy={replace.isPending}>
@@ -303,5 +331,22 @@ export default function DocumentDetailPage() {
         </ul>
       </section>
     </div>
+  );
+}
+
+export default function DocumentDetailPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="doc-page">
+          <div className="doc-state" role="status">
+            <LoaderCircle className="spin" aria-hidden />
+            Loading document…
+          </div>
+        </div>
+      }
+    >
+      <DocumentDetailInner />
+    </Suspense>
   );
 }

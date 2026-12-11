@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import type { Prisma } from '@prisma/client';
+import { Prisma } from '@prisma/client';
 import { env } from '../config/env.js';
 import { prisma } from '../lib/prisma.js';
 
@@ -85,21 +85,39 @@ export async function replaceVersionChunks(
   }
 }
 
+export type RetrievedChunkWithName = RetrievedChunk & {
+  documentName: string;
+};
+
 /**
  * Similarity search scoped in SQL to the caller's active READY version only.
+ * Optional documentIds must already be ownership-validated by the caller.
  */
 export async function searchActiveVersionChunks(params: {
   userId: string;
-  documentId: string;
+  documentId?: string;
+  documentIds?: string[];
   queryEmbedding: number[];
   limit?: number;
   maxDistance?: number;
-}): Promise<RetrievedChunk[]> {
+}): Promise<RetrievedChunkWithName[]> {
   const limit = params.limit ?? env.RETRIEVAL_DEFAULT_LIMIT;
   const maxDistance = params.maxDistance ?? env.RETRIEVAL_MAX_DISTANCE;
   const vector = toVectorLiteral(params.queryEmbedding);
 
-  const rows = await prisma.$queryRaw<RetrievedChunk[]>`
+  const scopedIds =
+    params.documentIds && params.documentIds.length > 0
+      ? params.documentIds
+      : params.documentId
+        ? [params.documentId]
+        : null;
+
+  const documentFilter =
+    scopedIds && scopedIds.length > 0
+      ? Prisma.sql`AND c."documentId" IN (${Prisma.join(scopedIds)})`
+      : Prisma.empty;
+
+  const rows = await prisma.$queryRaw<RetrievedChunkWithName[]>`
     SELECT
       c."id",
       c."documentId",
@@ -107,6 +125,7 @@ export async function searchActiveVersionChunks(params: {
       c."chunkIndex",
       c."pageNumber",
       c."content",
+      d."name" AS "documentName",
       (c."embedding" <=> CAST(${vector} AS vector)) AS "distance"
     FROM "DocumentChunk" c
     INNER JOIN "Document" d
@@ -114,12 +133,12 @@ export async function searchActiveVersionChunks(params: {
     INNER JOIN "DocumentVersion" v
       ON v."id" = c."versionId"
     WHERE c."userId" = ${params.userId}
-      AND c."documentId" = ${params.documentId}
       AND d."userId" = ${params.userId}
       AND d."deletedAt" IS NULL
       AND d."activeVersionId" = c."versionId"
       AND v."ingestionStatus" = 'READY'
       AND v."storageStatus" = 'STORED'
+      ${documentFilter}
       AND (c."embedding" <=> CAST(${vector} AS vector)) <= ${maxDistance}
     ORDER BY c."embedding" <=> CAST(${vector} AS vector) ASC
     LIMIT ${limit}
@@ -129,4 +148,22 @@ export async function searchActiveVersionChunks(params: {
     ...row,
     distance: Number(row.distance),
   }));
+}
+
+/**
+ * Keep at most `maxPerDocument` chunks per document while preserving distance order.
+ */
+export function diversifyChunksByDocument<T extends { documentId: string }>(
+  chunks: T[],
+  maxPerDocument: number,
+): T[] {
+  const counts = new Map<string, number>();
+  const selected: T[] = [];
+  for (const chunk of chunks) {
+    const used = counts.get(chunk.documentId) ?? 0;
+    if (used >= maxPerDocument) continue;
+    counts.set(chunk.documentId, used + 1);
+    selected.push(chunk);
+  }
+  return selected;
 }

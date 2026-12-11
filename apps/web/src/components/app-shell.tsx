@@ -1,24 +1,46 @@
 'use client';
 
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import type { ReactNode } from 'react';
-import { History, LogOut, MessageSquarePlus, Search, Settings, Sparkles } from 'lucide-react';
+import {
+  History,
+  LoaderCircle,
+  LogOut,
+  MessageSquarePlus,
+  Sparkles,
+  Trash2,
+} from 'lucide-react';
 import { useLogout, useSession } from '@/hooks/use-auth';
+import {
+  useConversations,
+  useCreateConversation,
+  useDeleteConversation,
+} from '@/hooks/use-conversations';
 
 const AUTH_ROUTES = new Set(['/login', '/register']);
 
 export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
+  const router = useRouter();
   const isAuthRoute = AUTH_ROUTES.has(pathname);
   const { data: user } = useSession();
   const logout = useLogout();
+  const conversations = useConversations();
+  const create = useCreateConversation();
+  const remove = useDeleteConversation();
 
   const isHome = pathname === '/';
   const isDocuments = pathname === '/documents' || pathname.startsWith('/documents/');
+  const isChat = pathname.startsWith('/chat/');
 
   if (isAuthRoute) {
     return <div className="auth-frame">{children}</div>;
+  }
+
+  async function startNewChat() {
+    const created = await create.mutateAsync({});
+    router.push(`/chat/${created.conversation.id}`);
   }
 
   return (
@@ -32,13 +54,15 @@ export function AppShell({ children }: { children: ReactNode }) {
         </Link>
 
         <nav className="sidebar-nav" aria-label="Primary">
-          <Link className="sidebar-item" href="/" data-active={isHome ? 'true' : 'false'}>
+          <button
+            type="button"
+            className="sidebar-item"
+            data-active={isHome ? 'true' : 'false'}
+            onClick={() => void startNewChat()}
+            disabled={create.isPending}
+          >
             <MessageSquarePlus aria-hidden />
             New chat
-          </Link>
-          <button type="button" className="sidebar-item" disabled>
-            <Search aria-hidden />
-            Search
           </button>
           <Link
             className="sidebar-item"
@@ -48,18 +72,56 @@ export function AppShell({ children }: { children: ReactNode }) {
             <Sparkles aria-hidden />
             Documents
           </Link>
-          <button type="button" className="sidebar-item" disabled>
-            <History aria-hidden />
-            History
-          </button>
         </nav>
 
-        <div className="sidebar-foot">
-          <button type="button" className="sidebar-item" disabled>
-            <Settings aria-hidden />
-            Settings
-          </button>
+        <div className="sidebar-history" aria-label="Conversation history">
+          <p className="sidebar-history-label">
+            <History aria-hidden />
+            History
+          </p>
+          {conversations.isLoading ? (
+            <p className="sidebar-meta">
+              <LoaderCircle className="spin" aria-hidden /> Loading…
+            </p>
+          ) : null}
+          {conversations.data?.conversations.length === 0 ? (
+            <p className="sidebar-meta">No conversations yet</p>
+          ) : null}
+          <ul className="sidebar-history-list">
+            {conversations.data?.conversations.map((conversation) => {
+              const active = pathname === `/chat/${conversation.id}`;
+              return (
+                <li key={conversation.id} className="sidebar-history-row">
+                  <Link
+                    className="sidebar-item sidebar-history-link"
+                    href={`/chat/${conversation.id}`}
+                    data-active={active || (isChat && active) ? 'true' : 'false'}
+                  >
+                    <span className="sidebar-history-title">
+                      {conversation.title?.trim() || 'Untitled chat'}
+                    </span>
+                  </Link>
+                  <button
+                    type="button"
+                    className="sidebar-history-delete"
+                    aria-label="Delete conversation"
+                    onClick={() => {
+                      void remove.mutateAsync(conversation.id).then(() => {
+                        if (pathname === `/chat/${conversation.id}`) {
+                          router.push('/');
+                        }
+                      });
+                    }}
+                  >
+                    <Trash2 aria-hidden />
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
 
+        <div className="sidebar-foot">
           {user ? (
             <div className="sidebar-user">
               <p className="sidebar-user-email" title={user.email}>

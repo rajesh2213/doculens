@@ -84,6 +84,12 @@ const envSchema = z.object({
   /** Cosine distance upper bound for retrieval (0 = identical). */
   RETRIEVAL_MAX_DISTANCE: z.coerce.number().nonnegative().default(0.45),
   RETRIEVAL_DEFAULT_LIMIT: z.coerce.number().int().positive().max(50).default(8),
+  /** Soft cap of chunks kept from a single document during multi-doc retrieval. */
+  RETRIEVAL_MAX_CHUNKS_PER_DOCUMENT: z.coerce.number().int().positive().max(20).default(3),
+  /** OpenAI chat completion timeout (ms). */
+  OPENAI_CHAT_TIMEOUT_MS: z.coerce.number().int().positive().default(60_000),
+  /** Max assistant answer characters persisted/returned. */
+  CHAT_MAX_ANSWER_CHARS: z.coerce.number().int().positive().default(8_000),
 
   R2_ACCOUNT_ID: z.string().optional().default(''),
   R2_ACCESS_KEY_ID: z.string().optional().default(''),

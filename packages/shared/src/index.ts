@@ -161,6 +161,78 @@ export const ingestionStatusResponseSchema = z.object({
 });
 export type IngestionStatusResponse = z.infer<typeof ingestionStatusResponseSchema>;
 
+export const messageRoleSchema = z.enum(['USER', 'ASSISTANT']);
+export type MessageRole = z.infer<typeof messageRoleSchema>;
+
+export const citationSchema = z.object({
+  index: z.number().int().positive(),
+  documentId: z.string().min(1),
+  documentName: z.string().min(1),
+  versionId: z.string().min(1),
+  chunkId: z.string().min(1),
+  pageNumber: z.number().int().positive(),
+  excerpt: z.string().max(500).optional(),
+});
+export type CitationDto = z.infer<typeof citationSchema>;
+
+export const messageSchema = z.object({
+  id: z.string(),
+  conversationId: z.string(),
+  role: messageRoleSchema,
+  content: z.string(),
+  citations: z.array(citationSchema).nullable(),
+  createdAt: z.string().datetime(),
+});
+export type MessageDto = z.infer<typeof messageSchema>;
+
+export const conversationSchema = z.object({
+  id: z.string(),
+  userId: z.string(),
+  title: z.string().nullable(),
+  documentId: z.string().nullable(),
+  createdAt: z.string().datetime(),
+  updatedAt: z.string().datetime(),
+  messages: z.array(messageSchema).optional(),
+});
+export type ConversationDto = z.infer<typeof conversationSchema>;
+
+export const conversationListResponseSchema = z.object({
+  conversations: z.array(conversationSchema),
+});
+export type ConversationListResponse = z.infer<typeof conversationListResponseSchema>;
+
+export const conversationDetailResponseSchema = z.object({
+  conversation: conversationSchema,
+});
+export type ConversationDetailResponse = z.infer<typeof conversationDetailResponseSchema>;
+
+export const createConversationRequestSchema = z.object({
+  documentId: z.string().min(1).optional(),
+  title: z.string().trim().min(1).max(200).optional(),
+});
+export type CreateConversationRequest = z.infer<typeof createConversationRequestSchema>;
+
+export const sendMessageRequestSchema = z.object({
+  content: z.string().trim().min(1).max(4_000),
+  /** Optional per-message document filter; must be owned. Empty/omitted uses conversation scope or all docs. */
+  documentIds: z.array(z.string().min(1)).max(20).optional(),
+});
+export type SendMessageRequest = z.infer<typeof sendMessageRequestSchema>;
+
+export const sendMessageResponseSchema = z.object({
+  conversation: conversationSchema,
+  userMessage: messageSchema,
+  assistantMessage: messageSchema,
+  insufficientEvidence: z.boolean(),
+  staleSourcesRetried: z.boolean().optional(),
+});
+export type SendMessageResponse = z.infer<typeof sendMessageResponseSchema>;
+
+export const conversationDeleteResponseSchema = z.object({
+  ok: z.literal(true),
+});
+export type ConversationDeleteResponse = z.infer<typeof conversationDeleteResponseSchema>;
+
 /** Normalize emails before persistence and lookup. */
 export function normalizeEmail(email: string): string {
   return email.trim().toLowerCase();

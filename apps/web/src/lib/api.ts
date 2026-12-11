@@ -1,14 +1,22 @@
 import {
   apiHealthResponseSchema,
   authUserResponseSchema,
+  conversationDeleteResponseSchema,
+  conversationDetailResponseSchema,
+  conversationListResponseSchema,
   documentDeleteResponseSchema,
   documentDetailResponseSchema,
   documentListResponseSchema,
   documentVersionUploadResponseSchema,
   downloadUrlResponseSchema,
   ingestionStatusResponseSchema,
+  sendMessageResponseSchema,
   type ApiHealthResponse,
   type AuthUserResponse,
+  type ConversationDeleteResponse,
+  type ConversationDetailResponse,
+  type ConversationListResponse,
+  type CreateConversationRequest,
   type DocumentDeleteResponse,
   type DocumentDetailResponse,
   type DocumentListResponse,
@@ -17,6 +25,8 @@ import {
   type IngestionStatusResponse,
   type LoginRequest,
   type RegisterRequest,
+  type SendMessageRequest,
+  type SendMessageResponse,
   type UserDto,
 } from '@doculens/shared';
 
@@ -283,6 +293,57 @@ export async function fetchIngestionStatus(params: {
     method: 'GET',
     signal: params.signal,
     parse: (data) => ingestionStatusResponseSchema.parse(data),
+  });
+}
+
+export async function fetchConversations(
+  signal?: AbortSignal,
+): Promise<ConversationListResponse> {
+  return apiFetch('/api/conversations', {
+    method: 'GET',
+    signal,
+    parse: (data) => conversationListResponseSchema.parse(data),
+  });
+}
+
+export async function fetchConversation(
+  id: string,
+  signal?: AbortSignal,
+): Promise<ConversationDetailResponse> {
+  return apiFetch(`/api/conversations/${id}`, {
+    method: 'GET',
+    signal,
+    parse: (data) => conversationDetailResponseSchema.parse(data),
+  });
+}
+
+export async function createConversation(
+  body: CreateConversationRequest = {},
+): Promise<ConversationDetailResponse> {
+  return apiFetch('/api/conversations', {
+    method: 'POST',
+    body: JSON.stringify(body),
+    parse: (data) => conversationDetailResponseSchema.parse(data),
+  });
+}
+
+export async function deleteConversation(
+  id: string,
+): Promise<ConversationDeleteResponse> {
+  return apiFetch(`/api/conversations/${id}`, {
+    method: 'DELETE',
+    parse: (data) => conversationDeleteResponseSchema.parse(data),
+  });
+}
+
+export async function sendConversationMessage(params: {
+  conversationId: string;
+  body: SendMessageRequest;
+}): Promise<SendMessageResponse> {
+  return apiFetch(`/api/conversations/${params.conversationId}/messages`, {
+    method: 'POST',
+    body: JSON.stringify(params.body),
+    parse: (data) => sendMessageResponseSchema.parse(data),
   });
 }
 
