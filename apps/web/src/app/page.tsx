@@ -11,7 +11,9 @@ export default function HomePage() {
   return (
     <div className="stage-column">
       <h1 className="stage-greeting">Ask your documents</h1>
-      <p className="stage-note">Signed in as {greetingName}. Upload and chat ship in later phases.</p>
+      <p className="stage-note">
+        Signed in as {greetingName}. Manage PDFs in Documents — chat retrieval ships next.
+      </p>
       <Composer />
       <HealthIndicator />
     </div>

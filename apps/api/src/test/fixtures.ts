@@ -1,4 +1,4 @@
-import type { Document, DocumentVersion } from '@prisma/client';
+import type { Document, DocumentVersion, StorageStatus, IngestionStatus } from '@prisma/client';
 import { prisma } from '../lib/prisma.js';
 import { assertTestDatabase } from './db.js';
 
@@ -26,6 +26,11 @@ export async function createTestDocumentVersion(data: {
   originalFilename: string;
   mimeType: string;
   fileSize: number;
+  storageKey?: string | null;
+  checksum?: string | null;
+  storageStatus?: StorageStatus;
+  ingestionStatus?: IngestionStatus;
+  failureReason?: string | null;
 }): Promise<DocumentVersion> {
   assertTestDatabase();
 
@@ -36,7 +41,11 @@ export async function createTestDocumentVersion(data: {
       originalFilename: data.originalFilename,
       mimeType: data.mimeType,
       fileSize: data.fileSize,
-      status: 'PENDING',
+      storageKey: data.storageKey ?? null,
+      checksum: data.checksum ?? null,
+      storageStatus: data.storageStatus ?? 'PENDING',
+      ingestionStatus: data.ingestionStatus ?? 'NOT_STARTED',
+      failureReason: data.failureReason ?? null,
     },
   });
 }

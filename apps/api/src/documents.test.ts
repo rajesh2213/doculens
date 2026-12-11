@@ -5,6 +5,7 @@ import { prisma } from './lib/prisma.js';
 import {
   deleteDocumentForUser,
   setActiveVersion,
+  softDeleteDocumentForUser,
 } from './repositories/document.repository.js';
 import { deleteUserById } from './repositories/user.repository.js';
 import { assertTestDatabase, resetTestDatabase } from './test/db.js';
@@ -131,15 +132,15 @@ describe('Documents', () => {
     expect(blocked.body.error.code).toBe('INVALID_ORIGIN');
   });
 
-  it('allows Origin-checked mutating document routes to reach the router (404 if unimplemented)', async () => {
+  it('allows Origin-checked mutating document routes to reach the upload handler', async () => {
     const owner = await registerAndCookie('mutate-origin-ok@example.com');
 
     const response = await withBrowserOrigin(request(app).post('/api/documents'))
       .set('Cookie', owner.cookie)
       .send({ name: 'x' });
 
-    // No POST handler yet — Origin passed, router returns NOT_FOUND.
-    expect(response.status).toBe(404);
+    // Origin passed; without multipart + storage the handler fails closed.
+    expect([400, 503]).toContain(response.status);
   });
 
   it('rejects cross-user setActiveVersion attempts', async () => {
@@ -190,6 +191,10 @@ describe('Document integrity and deletion', () => {
       originalFilename: 'a.pdf',
       mimeType: 'application/pdf',
       fileSize: 12,
+      storageKey: 'users/u/documents/d/versions/v.pdf',
+      checksum: 'abc',
+      storageStatus: 'STORED',
+      ingestionStatus: 'READY',
     });
 
     const updated = await setActiveVersion({
@@ -199,6 +204,28 @@ describe('Document integrity and deletion', () => {
     });
 
     expect(updated.activeVersionId).toBe(version.id);
+  });
+
+  it('rejects activating a version that is not STORED+READY', async () => {
+    const owner = await registerAndCookie('pending-active@example.com');
+    const document = await createTestDocument({ userId: owner.userId, name: 'Doc' });
+    const version = await createTestDocumentVersion({
+      documentId: document.id,
+      versionNumber: 1,
+      originalFilename: 'a.pdf',
+      mimeType: 'application/pdf',
+      fileSize: 12,
+      storageStatus: 'STORED',
+      ingestionStatus: 'NOT_STARTED',
+    });
+
+    await expect(
+      setActiveVersion({
+        documentId: document.id,
+        userId: owner.userId,
+        versionId: version.id,
+      }),
+    ).rejects.toMatchObject({ code: 'DOCUMENT_VERSION_NOT_FOUND', statusCode: 404 });
   });
 
   it('rejects assigning another document version as activeVersionId', async () => {
@@ -231,6 +258,10 @@ describe('Document integrity and deletion', () => {
       originalFilename: 'a.pdf',
       mimeType: 'application/pdf',
       fileSize: 10,
+      storageKey: 'users/u/documents/a/versions/v.pdf',
+      checksum: 'abc',
+      storageStatus: 'STORED',
+      ingestionStatus: 'READY',
     });
 
     await setActiveVersion({
@@ -276,6 +307,10 @@ describe('Document integrity and deletion', () => {
       originalFilename: 'a.pdf',
       mimeType: 'application/pdf',
       fileSize: 10,
+      storageKey: 'users/u/documents/d/versions/v.pdf',
+      checksum: 'abc',
+      storageStatus: 'STORED',
+      ingestionStatus: 'READY',
     });
 
     await setActiveVersion({
@@ -290,17 +325,21 @@ describe('Document integrity and deletion', () => {
     expect(refreshed.activeVersionId).toBeNull();
   });
 
-  it('deletes a document without versions', async () => {
+  it('soft-deletes a document without versions', async () => {
     const owner = await registerAndCookie('delete-empty@example.com');
     const document = await createTestDocument({ userId: owner.userId, name: 'Empty' });
 
     await deleteDocumentForUser(document.id, owner.userId);
 
-    const remaining = await prisma.document.findUnique({ where: { id: document.id } });
-    expect(remaining).toBeNull();
+    const remaining = await prisma.document.findUniqueOrThrow({ where: { id: document.id } });
+    expect(remaining.deletedAt).not.toBeNull();
+    expect(remaining.activeVersionId).toBeNull();
+    expect(
+      await prisma.storageCleanupJob.count({ where: { documentId: document.id } }),
+    ).toBe(0);
   });
 
-  it('deletes a document with an active version inside one transaction', async () => {
+  it('soft-deletes a document, clears activeVersionId, and enqueues cleanup jobs', async () => {
     const owner = await registerAndCookie('delete-active@example.com');
     const document = await createTestDocument({ userId: owner.userId, name: 'Active doc' });
     const version = await createTestDocumentVersion({
@@ -309,6 +348,10 @@ describe('Document integrity and deletion', () => {
       originalFilename: 'a.pdf',
       mimeType: 'application/pdf',
       fileSize: 10,
+      storageKey: 'users/u/documents/d/versions/v.pdf',
+      checksum: 'abc',
+      storageStatus: 'STORED',
+      ingestionStatus: 'READY',
     });
 
     await setActiveVersion({
@@ -319,11 +362,46 @@ describe('Document integrity and deletion', () => {
 
     await deleteDocumentForUser(document.id, owner.userId);
 
-    expect(await prisma.document.findUnique({ where: { id: document.id } })).toBeNull();
-    expect(await prisma.documentVersion.findUnique({ where: { id: version.id } })).toBeNull();
+    const softDeleted = await prisma.document.findUniqueOrThrow({ where: { id: document.id } });
+    expect(softDeleted.deletedAt).not.toBeNull();
+    expect(softDeleted.activeVersionId).toBeNull();
+    expect(await prisma.documentVersion.findUnique({ where: { id: version.id } })).not.toBeNull();
+
+    const jobs = await prisma.storageCleanupJob.findMany({
+      where: { documentId: document.id },
+    });
+    expect(jobs).toHaveLength(1);
+    expect(jobs[0]).toMatchObject({
+      storageKey: 'users/u/documents/d/versions/v.pdf',
+      versionId: version.id,
+      reason: 'DOCUMENT_DELETED',
+      status: 'PENDING',
+    });
   });
 
-  it('deletes a user with documents that have active versions', async () => {
+  it('makes repeated soft-deletes idempotent', async () => {
+    const owner = await registerAndCookie('delete-idempotent@example.com');
+    const document = await createTestDocument({ userId: owner.userId, name: 'Once' });
+    await createTestDocumentVersion({
+      documentId: document.id,
+      versionNumber: 1,
+      originalFilename: 'a.pdf',
+      mimeType: 'application/pdf',
+      fileSize: 10,
+      storageKey: 'users/u/documents/d/versions/once.pdf',
+      checksum: 'abc',
+      storageStatus: 'STORED',
+    });
+
+    const first = await deleteDocumentForUser(document.id, owner.userId);
+    expect(first).toBeUndefined();
+
+    const second = await softDeleteDocumentForUser(document.id, owner.userId);
+    expect(second.alreadyDeleted).toBe(true);
+    expect(await prisma.storageCleanupJob.count({ where: { documentId: document.id } })).toBe(1);
+  });
+
+  it('deletes a user with documents that have active versions and preserves cleanup keys', async () => {
     const owner = await registerAndCookie('delete-user@example.com');
     const document = await createTestDocument({ userId: owner.userId, name: 'User doc' });
     const version = await createTestDocumentVersion({
@@ -332,6 +410,10 @@ describe('Document integrity and deletion', () => {
       originalFilename: 'a.pdf',
       mimeType: 'application/pdf',
       fileSize: 10,
+      storageKey: 'users/u/documents/d/versions/user.pdf',
+      checksum: 'abc',
+      storageStatus: 'STORED',
+      ingestionStatus: 'READY',
     });
 
     await setActiveVersion({
@@ -349,5 +431,13 @@ describe('Document integrity and deletion', () => {
     expect(await prisma.document.findUnique({ where: { id: document.id } })).toBeNull();
     expect(await prisma.documentVersion.findUnique({ where: { id: version.id } })).toBeNull();
     expect(await prisma.session.count({ where: { userId: owner.userId } })).toBe(0);
+
+    const jobs = await prisma.storageCleanupJob.findMany({
+      where: {
+        reason: 'USER_DELETED',
+        storageKey: 'users/u/documents/d/versions/user.pdf',
+      },
+    });
+    expect(jobs).toHaveLength(1);
   });
 });

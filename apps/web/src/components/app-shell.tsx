@@ -14,6 +14,9 @@ export function AppShell({ children }: { children: ReactNode }) {
   const { data: user } = useSession();
   const logout = useLogout();
 
+  const isHome = pathname === '/';
+  const isDocuments = pathname === '/documents' || pathname.startsWith('/documents/');
+
   if (isAuthRoute) {
     return <div className="auth-frame">{children}</div>;
   }
@@ -29,26 +32,30 @@ export function AppShell({ children }: { children: ReactNode }) {
         </Link>
 
         <nav className="sidebar-nav" aria-label="Primary">
-          <button type="button" className="sidebar-item" data-active="true">
+          <Link className="sidebar-item" href="/" data-active={isHome ? 'true' : 'false'}>
             <MessageSquarePlus aria-hidden />
             New chat
-          </button>
-          <button type="button" className="sidebar-item">
+          </Link>
+          <button type="button" className="sidebar-item" disabled>
             <Search aria-hidden />
             Search
           </button>
-          <button type="button" className="sidebar-item">
+          <Link
+            className="sidebar-item"
+            href="/documents"
+            data-active={isDocuments ? 'true' : 'false'}
+          >
             <Sparkles aria-hidden />
             Documents
-          </button>
-          <button type="button" className="sidebar-item">
+          </Link>
+          <button type="button" className="sidebar-item" disabled>
             <History aria-hidden />
             History
           </button>
         </nav>
 
         <div className="sidebar-foot">
-          <button type="button" className="sidebar-item">
+          <button type="button" className="sidebar-item" disabled>
             <Settings aria-hidden />
             Settings
           </button>
@@ -74,7 +81,9 @@ export function AppShell({ children }: { children: ReactNode }) {
         </div>
       </aside>
 
-      <div className="main-stage">{children}</div>
+      <div className="main-stage" data-layout={isDocuments ? 'docs' : 'home'}>
+        {children}
+      </div>
     </div>
   );
 }

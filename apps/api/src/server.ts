@@ -4,11 +4,15 @@ import { logger } from './lib/logger.js';
 import { initDummyPasswordHash } from './lib/password.js';
 import { disconnectPrisma } from './lib/prisma.js';
 import { disconnectRedis } from './lib/redis.js';
+import { startStorageCleanupWorker } from './workers/storage-cleanup.worker.js';
 
 async function main(): Promise<void> {
   await initDummyPasswordHash();
 
   const app = createApp();
+  const cleanupWorker = startStorageCleanupWorker({
+    enableBullmq: env.NODE_ENV === 'production' || env.NODE_ENV === 'development',
+  });
 
   const server = app.listen(env.PORT, () => {
     logger.info(
@@ -26,6 +30,7 @@ async function main(): Promise<void> {
 
     server.close(async () => {
       try {
+        await cleanupWorker.stop();
         await Promise.all([disconnectPrisma(), disconnectRedis()]);
         logger.info('Graceful shutdown complete');
         process.exit(0);

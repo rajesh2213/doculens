@@ -1,12 +1,18 @@
 import {
   apiHealthResponseSchema,
   authUserResponseSchema,
+  documentDeleteResponseSchema,
   documentDetailResponseSchema,
   documentListResponseSchema,
+  documentVersionUploadResponseSchema,
+  downloadUrlResponseSchema,
   type ApiHealthResponse,
   type AuthUserResponse,
+  type DocumentDeleteResponse,
   type DocumentDetailResponse,
   type DocumentListResponse,
+  type DocumentVersionUploadResponse,
+  type DownloadUrlResponse,
   type LoginRequest,
   type RegisterRequest,
   type UserDto,
@@ -37,7 +43,9 @@ async function apiFetch<T>(
     credentials: 'include',
     headers: {
       Accept: 'application/json',
-      ...(options.body ? { 'Content-Type': 'application/json' } : {}),
+      ...(options.body && !(options.body instanceof FormData)
+        ? { 'Content-Type': 'application/json' }
+        : {}),
       ...options.headers,
     },
     cache: 'no-store',
@@ -57,6 +65,71 @@ async function apiFetch<T>(
   }
 
   return options.parse(data);
+}
+
+function xhrJson<T>(params: {
+  method: string;
+  path: string;
+  formData: FormData;
+  parse: (data: unknown) => T;
+  onProgress?: (percent: number) => void;
+}): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open(params.method, `${API_BASE_URL}${params.path}`);
+    xhr.withCredentials = true;
+    xhr.responseType = 'json';
+    xhr.setRequestHeader('Accept', 'application/json');
+
+    xhr.upload.onprogress = (event) => {
+      if (!params.onProgress || !event.lengthComputable || event.total <= 0) return;
+      params.onProgress(Math.min(99, Math.round((event.loaded / event.total) * 100)));
+    };
+
+    xhr.onload = () => {
+      const data = xhr.response ?? {};
+      if (xhr.status >= 200 && xhr.status < 300) {
+        params.onProgress?.(100);
+        try {
+          resolve(params.parse(data));
+        } catch (error) {
+          reject(error);
+        }
+        return;
+      }
+
+      const errorShape = data as {
+        error?: { code?: string; message?: string; details?: unknown };
+      };
+      reject(
+        new ApiClientError(errorShape.error?.message ?? 'Upload failed.', {
+          status: xhr.status,
+          code: errorShape.error?.code ?? 'REQUEST_FAILED',
+          details: errorShape.error?.details,
+        }),
+      );
+    };
+
+    xhr.onerror = () => {
+      reject(
+        new ApiClientError('Network error during upload.', {
+          status: 0,
+          code: 'NETWORK_ERROR',
+        }),
+      );
+    };
+
+    xhr.onabort = () => {
+      reject(
+        new ApiClientError('Upload aborted.', {
+          status: 0,
+          code: 'UPLOAD_ABORTED',
+        }),
+      );
+    };
+
+    xhr.send(params.formData);
+  });
 }
 
 export async function fetchApiHealth(signal?: AbortSignal): Promise<ApiHealthResponse> {
@@ -143,6 +216,76 @@ export async function fetchDocument(
     signal,
     parse: (data) => documentDetailResponseSchema.parse(data),
   });
+}
+
+export async function uploadDocument(params: {
+  file: File;
+  name?: string;
+  onProgress?: (percent: number) => void;
+}): Promise<DocumentDetailResponse> {
+  const formData = new FormData();
+  formData.append('file', params.file, params.file.name);
+  const query = params.name ? `?name=${encodeURIComponent(params.name)}` : '';
+
+  return xhrJson({
+    method: 'POST',
+    path: `/api/documents${query}`,
+    formData,
+    onProgress: params.onProgress,
+    parse: (data) => documentDetailResponseSchema.parse(data),
+  });
+}
+
+export async function uploadDocumentVersion(params: {
+  documentId: string;
+  file: File;
+  onProgress?: (percent: number) => void;
+}): Promise<DocumentVersionUploadResponse> {
+  const formData = new FormData();
+  formData.append('file', params.file, params.file.name);
+
+  return xhrJson({
+    method: 'POST',
+    path: `/api/documents/${params.documentId}/versions`,
+    formData,
+    onProgress: params.onProgress,
+    parse: (data) => documentVersionUploadResponseSchema.parse(data),
+  });
+}
+
+export async function fetchDownloadUrl(params: {
+  documentId: string;
+  versionId?: string;
+}): Promise<DownloadUrlResponse> {
+  const query = params.versionId ? `?versionId=${encodeURIComponent(params.versionId)}` : '';
+  return apiFetch(`/api/documents/${params.documentId}/download${query}`, {
+    method: 'GET',
+    parse: (data) => downloadUrlResponseSchema.parse(data),
+  });
+}
+
+export async function deleteDocument(documentId: string): Promise<DocumentDeleteResponse> {
+  return apiFetch(`/api/documents/${documentId}`, {
+    method: 'DELETE',
+    parse: (data) => documentDeleteResponseSchema.parse(data),
+  });
+}
+
+export const MAX_CLIENT_UPLOAD_BYTES = 20 * 1024 * 1024;
+
+export function validatePdfFileClient(file: File): string | null {
+  if (file.size <= 0) {
+    return 'Choose a non-empty PDF file.';
+  }
+  if (file.size > MAX_CLIENT_UPLOAD_BYTES) {
+    return 'PDF must be 20 MB or smaller.';
+  }
+  const looksPdf =
+    file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
+  if (!looksPdf) {
+    return 'Only PDF files are supported.';
+  }
+  return null;
 }
 
 export { API_BASE_URL };

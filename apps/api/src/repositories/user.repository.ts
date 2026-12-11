@@ -49,8 +49,8 @@ export function isUniqueConstraintError(error: unknown): boolean {
 }
 
 /**
- * Delete a user and cascaded rows safely when documents hold activeVersionId.
- * Nulls activeVersionId on all owned documents inside one transaction first.
+ * Delete a user safely when documents hold activeVersionId.
+ * Snapshots storage keys into the cleanup outbox before cascading DB deletion.
  */
 export async function deleteUserById(userId: string): Promise<void> {
   await prisma.$transaction(async (tx) => {
@@ -61,6 +61,32 @@ export async function deleteUserById(userId: string): Promise<void> {
 
     if (!user) {
       return;
+    }
+
+    const versions = await tx.documentVersion.findMany({
+      where: {
+        document: { userId },
+        storageKey: { not: null },
+      },
+      select: {
+        id: true,
+        storageKey: true,
+        documentId: true,
+      },
+    });
+
+    const jobs = versions
+      .filter((version) => typeof version.storageKey === 'string' && version.storageKey.length > 0)
+      .map((version) => ({
+        storageKey: version.storageKey as string,
+        documentId: version.documentId,
+        versionId: version.id,
+        reason: 'USER_DELETED' as const,
+        status: 'PENDING' as const,
+      }));
+
+    if (jobs.length > 0) {
+      await tx.storageCleanupJob.createMany({ data: jobs });
     }
 
     await tx.document.updateMany({

@@ -64,6 +64,9 @@ const envSchema = z.object({
   R2_SECRET_ACCESS_KEY: z.string().optional().default(''),
   R2_BUCKET_NAME: z.string().optional().default(''),
   R2_ENDPOINT: z.string().optional().default(''),
+  R2_REGION: z.string().optional().default('auto'),
+  /** Maximum PDF upload size in bytes (default 20 MiB). */
+  MAX_UPLOAD_BYTES: z.coerce.number().int().positive().default(20 * 1024 * 1024),
 });
 
 export type Env = z.infer<typeof envSchema>;
