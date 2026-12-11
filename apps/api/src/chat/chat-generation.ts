@@ -203,7 +203,9 @@ export function rewriteAnswerWithValidatedCitations(
 
 /**
  * Finalize model output after citation allowlisting.
+ * Grounded factual answers require at least one server-approved citation.
  * Never restores the original unvalidated answer text after stripping.
+ * Does not fabricate citations to pass validation.
  */
 export function finalizeValidatedAnswer(params: {
   modelAnswer: ModelAnswer;
@@ -218,11 +220,17 @@ export function finalizeValidatedAnswer(params: {
     params.validSources,
   );
 
-  if (rewritten.length > 0) {
+  const hasValidCitations = params.validSources.length > 0;
+  const grounded =
+    hasValidCitations &&
+    rewritten.length > 0 &&
+    !params.modelAnswer.insufficientEvidence;
+
+  if (grounded) {
     return {
       answer: rewritten,
       citations: params.validSources,
-      insufficientEvidence: params.modelAnswer.insufficientEvidence,
+      insufficientEvidence: false,
     };
   }
 

@@ -214,7 +214,10 @@ export type CreateConversationRequest = z.infer<typeof createConversationRequest
 
 export const sendMessageRequestSchema = z.object({
   content: z.string().trim().min(1).max(4_000),
-  /** Optional per-message document filter; must be owned. Empty/omitted uses conversation scope or all docs. */
+  /**
+   * Optional per-message document filter for unscoped conversations (must be owned).
+   * Ignored for matching ids on a document-scoped conversation; mismatched ids are rejected.
+   */
   documentIds: z.array(z.string().min(1)).max(20).optional(),
 });
 export type SendMessageRequest = z.infer<typeof sendMessageRequestSchema>;

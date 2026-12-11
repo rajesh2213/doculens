@@ -748,4 +748,247 @@ describe('conversation chat service', () => {
       expect(doc.activeVersionId).toBe(v2.id);
     }
   }, 30_000);
+
+  it('scoped conversation uses conversation.documentId when request omits documentIds', async () => {
+    const { owner, started } = await seedReadyDocument({
+      email: 'scope-omit@example.com',
+      name: 'Scoped Omit',
+      chunkContent: 'Escrow period is thirty days.',
+      embeddingSeed: 71,
+    });
+
+    setChatGenerationClientForTests({
+      async generateGroundedAnswer({ sources }) {
+        expect(sources.every((s) => s.documentId === started.document.id)).toBe(true);
+        return {
+          answer: 'Escrow is 30 days [1].',
+          citationIds: [1],
+          insufficientEvidence: false,
+        };
+      },
+    });
+
+    const conversation = await conversationService.createConversation({
+      userId: owner.id,
+      documentId: started.document.id,
+    });
+
+    const result = await conversationService.sendMessage({
+      userId: owner.id,
+      conversationId: conversation.id,
+      content: 'How long is escrow?',
+    });
+
+    expect(result.assistantMessage.citations?.[0]?.documentId).toBe(started.document.id);
+  }, 30_000);
+
+  it('scoped conversation accepts its own document ID in the request', async () => {
+    const { owner, started } = await seedReadyDocument({
+      email: 'scope-same@example.com',
+      name: 'Scoped Same',
+      chunkContent: 'Notice period is sixty days.',
+      embeddingSeed: 72,
+    });
+
+    setChatGenerationClientForTests({
+      async generateGroundedAnswer({ sources }) {
+        expect(sources).toHaveLength(1);
+        expect(sources[0]?.documentId).toBe(started.document.id);
+        return {
+          answer: 'Notice is 60 days [1].',
+          citationIds: [1],
+          insufficientEvidence: false,
+        };
+      },
+    });
+
+    const conversation = await conversationService.createConversation({
+      userId: owner.id,
+      documentId: started.document.id,
+    });
+
+    const result = await conversationService.sendMessage({
+      userId: owner.id,
+      conversationId: conversation.id,
+      content: 'What is the notice period?',
+      documentIds: [started.document.id],
+    });
+
+    expect(result.assistantMessage.citations?.[0]?.documentId).toBe(started.document.id);
+  }, 30_000);
+
+  it('scoped conversation rejects a different owned document ID in the request', async () => {
+    const first = await seedReadyDocument({
+      email: 'scope-first@example.com',
+      name: 'First Doc',
+      chunkContent: 'First document only facts.',
+      embeddingSeed: 73,
+    });
+    const second = await seedReadyDocument({
+      email: 'scope-second@example.com',
+      name: 'Second Doc',
+      chunkContent: 'Second document secret facts.',
+      embeddingSeed: 74,
+    });
+
+    // Same owner for both documents.
+    await prisma.document.update({
+      where: { id: second.started.document.id },
+      data: { userId: first.owner.id },
+    });
+    await prisma.documentChunk.updateMany({
+      where: { documentId: second.started.document.id },
+      data: { userId: first.owner.id },
+    });
+
+    setChatGenerationClientForTests({
+      async generateGroundedAnswer() {
+        throw new Error('must not generate when scope is overridden');
+      },
+    });
+
+    const conversation = await conversationService.createConversation({
+      userId: first.owner.id,
+      documentId: first.started.document.id,
+    });
+
+    await expect(
+      conversationService.sendMessage({
+        userId: first.owner.id,
+        conversationId: conversation.id,
+        content: 'Tell me second doc secrets?',
+        documentIds: [second.started.document.id],
+      }),
+    ).rejects.toMatchObject({ code: 'CONVERSATION_DOCUMENT_SCOPE' });
+
+    const messages = await prisma.message.findMany({
+      where: { conversationId: conversation.id },
+    });
+    expect(messages).toHaveLength(0);
+  }, 30_000);
+
+  it('unscoped conversation retrieves across multiple owned document IDs', async () => {
+    const a = await seedReadyDocument({
+      email: 'multi-a@example.com',
+      name: 'Multi A',
+      chunkContent: 'Alpha product launched in March.',
+      embeddingSeed: 75,
+    });
+    const b = await seedReadyDocument({
+      email: 'multi-b@example.com',
+      name: 'Multi B',
+      chunkContent: 'Beta product launched in April.',
+      embeddingSeed: 76,
+    });
+
+    await prisma.document.update({
+      where: { id: b.started.document.id },
+      data: { userId: a.owner.id },
+    });
+    await prisma.documentChunk.updateMany({
+      where: { documentId: b.started.document.id },
+      data: { userId: a.owner.id },
+    });
+
+    const seenDocs = new Set<string>();
+    setChatGenerationClientForTests({
+      async generateGroundedAnswer({ sources }) {
+        for (const source of sources) {
+          seenDocs.add(source.documentId);
+        }
+        return {
+          answer: `Launch timeline covered [1].`,
+          citationIds: [1],
+          insufficientEvidence: false,
+        };
+      },
+    });
+
+    const conversation = await conversationService.createConversation({
+      userId: a.owner.id,
+    });
+
+    const result = await conversationService.sendMessage({
+      userId: a.owner.id,
+      conversationId: conversation.id,
+      content: 'When did products launch?',
+      documentIds: [a.started.document.id, b.started.document.id],
+    });
+
+    expect(result.insufficientEvidence).toBe(false);
+    expect(seenDocs.has(a.started.document.id) || seenDocs.has(b.started.document.id)).toBe(
+      true,
+    );
+  }, 30_000);
+
+  it('unscoped conversation rejects an unauthorized document ID', async () => {
+    const a = await seedReadyDocument({
+      email: 'unauth-a@example.com',
+      name: 'Owned',
+      chunkContent: 'Owned content.',
+      embeddingSeed: 77,
+    });
+    const b = await seedReadyDocument({
+      email: 'unauth-b@example.com',
+      name: 'Foreign',
+      chunkContent: 'Foreign content.',
+      embeddingSeed: 78,
+    });
+
+    setChatGenerationClientForTests({
+      async generateGroundedAnswer() {
+        throw new Error('must not generate for unauthorized docs');
+      },
+    });
+
+    const conversation = await conversationService.createConversation({
+      userId: a.owner.id,
+    });
+
+    await expect(
+      conversationService.sendMessage({
+        userId: a.owner.id,
+        conversationId: conversation.id,
+        content: 'Anything?',
+        documentIds: [b.started.document.id],
+      }),
+    ).rejects.toMatchObject({ code: 'DOCUMENT_NOT_FOUND' });
+  }, 30_000);
+
+  it('scoped conversation fails closed when its document is deleted', async () => {
+    const { owner, started } = await seedReadyDocument({
+      email: 'scope-deleted@example.com',
+      name: 'Soon Deleted',
+      chunkContent: 'Temporary clause about indemnity.',
+      embeddingSeed: 79,
+    });
+
+    setChatGenerationClientForTests({
+      async generateGroundedAnswer() {
+        throw new Error('must not generate for deleted scoped document');
+      },
+    });
+
+    const conversation = await conversationService.createConversation({
+      userId: owner.id,
+      documentId: started.document.id,
+    });
+
+    await documentService.softDeleteDocument(started.document.id, owner.id);
+
+    await expect(
+      conversationService.sendMessage({
+        userId: owner.id,
+        conversationId: conversation.id,
+        content: 'What about indemnity?',
+      }),
+    ).rejects.toMatchObject({
+      code: expect.stringMatching(/^(DOCUMENT_NOT_FOUND|DOCUMENT_NOT_READY)$/),
+    });
+
+    const messages = await prisma.message.findMany({
+      where: { conversationId: conversation.id },
+    });
+    expect(messages).toHaveLength(0);
+  }, 30_000);
 });

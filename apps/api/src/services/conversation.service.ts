@@ -173,6 +173,40 @@ function throwSourcesStale(reason?: 'DELETED' | 'SUPERSEDED' | 'NOT_READY'): nev
 }
 
 /**
+ * Conversation.documentId is authoritative when set.
+ * Request documentIds may only restate that same id; they cannot widen or replace scope.
+ */
+export function resolveConversationDocumentScope(params: {
+  conversationDocumentId: string | null;
+  requestDocumentIds?: string[];
+}): string[] | undefined {
+  if (params.conversationDocumentId) {
+    const requested = params.requestDocumentIds ?? [];
+    const mismatched = requested.filter((id) => id !== params.conversationDocumentId);
+    if (mismatched.length > 0) {
+      throw new AppError(
+        'This conversation is scoped to a single document and cannot query others.',
+        {
+          statusCode: 400,
+          code: 'CONVERSATION_DOCUMENT_SCOPE',
+          details: {
+            conversationDocumentId: params.conversationDocumentId,
+            rejectedDocumentIds: mismatched,
+          },
+        },
+      );
+    }
+    return [params.conversationDocumentId];
+  }
+
+  if (params.requestDocumentIds && params.requestDocumentIds.length > 0) {
+    return params.requestDocumentIds;
+  }
+
+  return undefined;
+}
+
+/**
  * Retrieve + generate without holding DB locks. Freshness is enforced again
  * inside the persistence transaction.
  */
@@ -248,10 +282,10 @@ export async function sendMessage(params: {
     });
   }
 
-  let documentIds = params.documentIds;
-  if ((!documentIds || documentIds.length === 0) && conversation.documentId) {
-    documentIds = [conversation.documentId];
-  }
+  const documentIds = resolveConversationDocumentScope({
+    conversationDocumentId: conversation.documentId,
+    requestDocumentIds: params.documentIds,
+  });
 
   let staleSourcesRetried = false;
 
