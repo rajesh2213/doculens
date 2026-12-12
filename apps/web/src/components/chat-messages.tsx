@@ -36,14 +36,7 @@ export function ChatMessages(props: {
   insufficientBanner?: boolean;
 }) {
   if (props.messages.length === 0) {
-    return (
-      <div className="chat-empty" role="status">
-        <p className="chat-empty-title">Ask your documents</p>
-        <p className="chat-empty-copy">
-          Try “What are the key deadlines?” or “Summarize the warranty terms.”
-        </p>
-      </div>
-    );
+    return <div className="chat-empty" aria-hidden />;
   }
 
   return (

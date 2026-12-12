@@ -12,11 +12,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { useLogout, useSession } from '@/hooks/use-auth';
-import {
-  useConversations,
-  useCreateConversation,
-  useDeleteConversation,
-} from '@/hooks/use-conversations';
+import { useConversations, useDeleteConversation } from '@/hooks/use-conversations';
 
 const AUTH_ROUTES = new Set(['/login', '/register']);
 
@@ -27,20 +23,19 @@ export function AppShell({ children }: { children: ReactNode }) {
   const { data: user } = useSession();
   const logout = useLogout();
   const conversations = useConversations();
-  const create = useCreateConversation();
   const remove = useDeleteConversation();
 
   const isHome = pathname === '/';
   const isDocuments = pathname === '/documents' || pathname.startsWith('/documents/');
-  const isChat = pathname.startsWith('/chat/');
+  const stageLayout = isDocuments ? 'docs' : isHome ? 'home' : 'chat';
+  // Titles are set on the first persisted message — hide empty shells from history.
+  const historyItems =
+    conversations.data?.conversations.filter(
+      (conversation) => Boolean(conversation.title?.trim()),
+    ) ?? [];
 
   if (isAuthRoute) {
     return <div className="auth-frame">{children}</div>;
-  }
-
-  async function startNewChat() {
-    const created = await create.mutateAsync({});
-    router.push(`/chat/${created.conversation.id}`);
   }
 
   return (
@@ -54,16 +49,14 @@ export function AppShell({ children }: { children: ReactNode }) {
         </Link>
 
         <nav className="sidebar-nav" aria-label="Primary">
-          <button
-            type="button"
+          <Link
             className="sidebar-item"
+            href="/"
             data-active={isHome ? 'true' : 'false'}
-            onClick={() => void startNewChat()}
-            disabled={create.isPending}
           >
             <MessageSquarePlus aria-hidden />
             New chat
-          </button>
+          </Link>
           <Link
             className="sidebar-item"
             href="/documents"
@@ -84,18 +77,18 @@ export function AppShell({ children }: { children: ReactNode }) {
               <LoaderCircle className="spin" aria-hidden /> Loading…
             </p>
           ) : null}
-          {conversations.data?.conversations.length === 0 ? (
+          {!conversations.isLoading && historyItems.length === 0 ? (
             <p className="sidebar-meta">No conversations yet</p>
           ) : null}
           <ul className="sidebar-history-list">
-            {conversations.data?.conversations.map((conversation) => {
+            {historyItems.map((conversation) => {
               const active = pathname === `/chat/${conversation.id}`;
               return (
                 <li key={conversation.id} className="sidebar-history-row">
                   <Link
                     className="sidebar-item sidebar-history-link"
                     href={`/chat/${conversation.id}`}
-                    data-active={active || (isChat && active) ? 'true' : 'false'}
+                    data-active={active ? 'true' : 'false'}
                   >
                     <span className="sidebar-history-title">
                       {conversation.title?.trim() || 'Untitled chat'}
@@ -143,7 +136,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         </div>
       </aside>
 
-      <div className="main-stage" data-layout={isDocuments ? 'docs' : 'home'}>
+      <div className="main-stage" data-layout={stageLayout}>
         {children}
       </div>
     </div>

@@ -81,23 +81,18 @@ export default function ConversationPage() {
   return (
     <div className="stage-column chat-stage">
       <header className="chat-header">
-        <div>
-          <p className="doc-kicker">Conversation</p>
-          <h1 className="stage-greeting chat-title">
-            {conversation.title?.trim() || 'Untitled chat'}
-          </h1>
+        <div className="chat-header-copy">
+          <h1 className="chat-title">{conversation.title?.trim() || 'New chat'}</h1>
           {conversation.documentId ? (
             <p className="stage-note">
               Scoped to{' '}
               <Link href={`/documents/${conversation.documentId}`}>one document</Link>
             </p>
-          ) : (
-            <p className="stage-note">Searching across your active documents</p>
-          )}
+          ) : null}
         </div>
         <button
           type="button"
-          className="ghost-btn"
+          className="ghost-btn chat-header-action"
           onClick={() => void handleDelete()}
           disabled={remove.isPending}
         >
@@ -106,7 +101,9 @@ export default function ConversationPage() {
         </button>
       </header>
 
-      <ChatMessages messages={messages} insufficientBanner={insufficient} />
+      <div className="chat-body">
+        <ChatMessages messages={messages} insufficientBanner={insufficient} />
+      </div>
 
       {localError ? (
         <p className="chat-note chat-note-error" role="alert">
@@ -114,11 +111,13 @@ export default function ConversationPage() {
         </p>
       ) : null}
 
-      <ChatComposer
-        pending={send.isPending}
-        initialValue={draft}
-        onSubmit={handleSend}
-      />
+      <div className="chat-composer-dock">
+        <ChatComposer
+          pending={send.isPending}
+          initialValue={draft}
+          onSubmit={handleSend}
+        />
+      </div>
     </div>
   );
 }

@@ -38,14 +38,12 @@ function HomeChat() {
   }
 
   return (
-    <div className="stage-column">
-      <h1 className="stage-greeting">Ask your documents</h1>
-      <p className="stage-note">
-        Signed in as {greetingName}.
-        {documentId
-          ? ' This chat is scoped to one document.'
-          : ' Questions search your active, ingested PDFs.'}
-      </p>
+    <div className="stage-column home-stage">
+      {documentId ? (
+        <p className="stage-note">This chat is scoped to one document.</p>
+      ) : (
+        <p className="stage-note">Signed in as {greetingName}.</p>
+      )}
       {error ? (
         <p className="chat-note chat-note-error" role="alert">
           {error}
@@ -61,8 +59,8 @@ export default function HomePage() {
   return (
     <Suspense
       fallback={
-        <div className="stage-column">
-          <h1 className="stage-greeting">Ask your documents</h1>
+        <div className="stage-column home-stage">
+          <p className="stage-note">Loading…</p>
         </div>
       }
     >

@@ -181,17 +181,27 @@
   .main-stage {
     flex: 1;
     min-width: 0;
+    min-height: 0;
     display: flex;
     flex-direction: column;
     align-items: center;
-    justify-content: center;
-    padding: 1.5rem 1rem 2rem;
+    justify-content: flex-start;
+    padding: 1.25rem 1rem 1.5rem;
+    overflow: auto;
   }
 
   .main-stage[data-layout='docs'] {
-    justify-content: flex-start;
     align-items: stretch;
     padding: 1.5rem 1.25rem 2.5rem;
+  }
+
+  .main-stage[data-layout='home'] {
+    justify-content: center;
+  }
+
+  .main-stage[data-layout='chat'] {
+    justify-content: flex-start;
+    align-items: center;
   }
 
   .stage-column {
@@ -199,7 +209,12 @@
     display: flex;
     flex-direction: column;
     align-items: stretch;
-    gap: 1.5rem;
+    gap: 1rem;
+    min-height: 0;
+  }
+
+  .home-stage {
+    gap: 1rem;
   }
 
   .stage-greeting {
@@ -209,6 +224,19 @@
     line-height: 1.2;
     letter-spacing: -0.02em;
     color: var(--base);
+  }
+
+  .stage-note {
+    margin: 0;
+    color: var(--text-secondary);
+    font-size: 14px;
+    line-height: 1.45;
+  }
+
+  .home-stage .stage-note {
+    text-align: center;
+    color: var(--text-tertiary);
+    font-size: 13px;
   }
 
   .composer {
@@ -296,13 +324,6 @@
   .send-btn svg {
     width: 1rem;
     height: 1rem;
-  }
-
-  .stage-note {
-    text-align: center;
-    color: var(--text-tertiary);
-    font-size: 13px;
-    line-height: 18px;
   }
 
   .status-list {
@@ -905,27 +926,57 @@
   }
 
   .chat-stage {
-    gap: 1rem;
+    flex: 1;
+    width: min(100%, var(--column-max));
+    min-height: calc(100vh - 2.75rem);
+    gap: 0.85rem;
   }
 
   .chat-header {
     display: flex;
     justify-content: space-between;
     gap: 1rem;
-    align-items: flex-start;
+    align-items: center;
+    flex-shrink: 0;
+  }
+
+  .chat-header-copy {
+    min-width: 0;
+    flex: 1;
+  }
+
+  .chat-header-action {
+    flex-shrink: 0;
   }
 
   .chat-title {
-    font-size: 1.5rem;
-    margin: 0.15rem 0 0.35rem;
+    margin: 0;
+    font-size: 1.15rem;
+    font-weight: 525;
+    line-height: 1.35;
+    letter-spacing: -0.01em;
+    color: var(--base);
+  }
+
+  .chat-body {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .chat-composer-dock {
+    flex-shrink: 0;
+    padding-top: 0.25rem;
   }
 
   .chat-thread {
     display: flex;
     flex-direction: column;
     gap: 0.85rem;
-    max-width: var(--column-max);
     width: 100%;
+    padding-bottom: 0.5rem;
   }
 
   .chat-bubble {
@@ -980,18 +1031,8 @@
   }
 
   .chat-empty {
-    padding: 1.5rem 0.25rem 0.5rem;
-    color: var(--text-secondary);
-  }
-
-  .chat-empty-title {
-    margin: 0 0 0.35rem;
-    color: var(--base);
-    font-size: 1.1rem;
-  }
-
-  .chat-empty-copy {
-    margin: 0;
+    flex: 1;
+    min-height: 4rem;
   }
 
   .chat-note {
