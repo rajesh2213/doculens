@@ -1,0 +1,13 @@
+---
+description: Database and Prisma conventions
+globs: apps/api/prisma/**/*,apps/api/src/repositories/**/*,apps/api/src/lib/prisma.ts
+alwaysApply: false
+---
+
+# Database & Prisma
+
+- All schema changes go through Prisma migrations (or documented `db push` during early scaffolding).
+- Keep data access in repositories; services call repositories, not Prisma directly once models exist.
+- Enable `pgvector` via SQL (`CREATE EXTENSION`) — Prisma does not enable extensions automatically.
+- Prefer `$queryRaw` / typed raw queries for vector similarity until first-class Prisma vector support is adopted.
+- Never commit real credentials; use `.env` locally and documented placeholders in `.env.example`.

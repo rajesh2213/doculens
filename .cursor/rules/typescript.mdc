@@ -1,0 +1,14 @@
+---
+description: TypeScript strictness and coding conventions for DocuLens
+globs: **/*.{ts,tsx}
+alwaysApply: true
+---
+
+# TypeScript
+
+- Keep `strict` mode enabled. Do not weaken compiler options to silence errors.
+- Avoid `any`. Prefer `unknown` and narrow with type guards or Zod.
+- Prefer `type` imports (`import type { ... }`) for type-only symbols.
+- Use explicit return types on exported functions when the return shape is part of a public contract.
+- Prefer `const` and readonly data where mutation is unnecessary.
+- Do not use non-null assertions (`!`) unless the invariant is locally proven and documented.

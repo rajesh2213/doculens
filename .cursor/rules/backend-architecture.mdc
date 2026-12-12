@@ -1,0 +1,25 @@
+---
+description: Backend modular architecture and separation of concerns
+globs: apps/api/**/*
+alwaysApply: false
+---
+
+# Backend Architecture
+
+Keep Express modules separated by responsibility:
+
+- `routes/` — HTTP path wiring only
+- `controllers/` — request/response orchestration
+- `services/` — business logic
+- `repositories/` — data access (Prisma/SQL)
+- `middleware/` — cross-cutting HTTP concerns
+- `workers/` + `queues/` — background jobs (BullMQ)
+- `config/` — environment and app configuration
+- `lib/` — shared infrastructure clients (Prisma, Redis, logger)
+
+Rules:
+
+- Controllers must not contain business logic or raw SQL/Prisma queries.
+- Services must not import Express types when avoidable.
+- Keep `app.ts` importable without listening (tests import `createApp`).
+- Prefer small, focused modules over large catch-all files.

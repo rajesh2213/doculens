@@ -55,6 +55,10 @@ temp/
 
 # Ignore large assignment PDFs; keep markdown architecture docs tracked
 docs/**/*.pdf
-.cursor/
+
+# Cursor local tooling; keeping project rules visible for reviewers
+.cursor/*
+!.cursor/rules/
+!.cursor/rules/**
 .agents/
 .impeccable/

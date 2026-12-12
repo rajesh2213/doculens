@@ -1,0 +1,14 @@
+---
+description: Testing expectations for DocuLens
+globs: **/*.{test,spec}.{ts,tsx}
+alwaysApply: false
+---
+
+# Testing
+
+- Unit/integration tests use Vitest.
+- Frontend end-to-end tests use Playwright (add as flows stabilize).
+- Prefer testing behavior at module boundaries (services, API routes, critical UI).
+- Keep `app.ts` separate from `server.ts` so HTTP tests can import the app without binding a port.
+- Do not add flaky tests that depend on live OpenAI or R2 credentials.
+- A failing test must be investigated; do not skip to green without justification.

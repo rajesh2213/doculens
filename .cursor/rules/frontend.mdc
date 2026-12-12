@@ -1,0 +1,36 @@
+---
+description: Frontend conventions and required design skills for the Next.js web app
+globs: apps/web/**/*
+alwaysApply: false
+---
+
+# Frontend
+
+## Stack conventions
+
+- Use the App Router under `apps/web/src/app`.
+- Prefer Server Components by default; add `"use client"` only when needed for interactivity.
+- Use Tailwind for styling; keep shadcn/ui as the component foundation.
+- Colocate feature UI thoughtfully; shared primitives live under `src/components`.
+- Use TanStack Query for client-side server state once API calls are introduced.
+- Share request/response contracts via `@doculens/shared` when both sides need them.
+- Keep pages accessible: semantic HTML, labels, keyboard-friendly controls, reduced-motion respect.
+
+## Required design skills (use before UI work)
+
+Read and follow these project skills when building or changing UI:
+
+1. **frontend-design** (`.agents/skills/frontend-design`) — first choice for new pages and complete product interfaces. Establish visual direction, typography, color, and composition before coding. Avoid generic AI-looking UI.
+2. **impeccable** (`.cursor/skills/impeccable`) — critique, polish, audit, and refine existing UI. Prefer `/impeccable` commands for spacing, hierarchy, consistency, and cliché cleanup. Load context via the impeccable launcher when doing design work.
+3. **emil-design-eng** (`.agents/skills/emil-design-eng`) — interaction craft: hover/press, transitions, popovers, tooltips, timing, and premium micro-details.
+
+### Skill routing
+
+| Task | Skill |
+|------|--------|
+| New page / new visual system | `frontend-design`, then `impeccable` |
+| Improve an existing screen | `impeccable` (`critique` / `polish`) |
+| Component interaction polish | `emil-design-eng` |
+| Motion / animation specifics | Prefer Emil suite (`animate`, `choreograph`) when present; else `emil-design-eng` |
+
+Product context lives in `PRODUCT.md`. When a design system exists, follow `DESIGN.md`.

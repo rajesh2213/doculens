@@ -1,0 +1,14 @@
+---
+description: API validation, error handling, and security conventions
+globs: apps/api/**/*
+alwaysApply: false
+---
+
+# API Validation, Errors & Security
+
+- Validate all external input with Zod at the boundary (route/controller).
+- Return structured error payloads: `{ error: { code, message, details? } }`.
+- Use centralized error middleware; do not scatter ad-hoc `res.status().json()` error shapes.
+- Keep Helmet, CORS, and cookie parsing enabled by default.
+- Never log secrets, API keys, or raw document contents in production logs.
+- Do not require optional third-party credentials (OpenAI, R2) merely to boot the API or serve `/api/health`.
